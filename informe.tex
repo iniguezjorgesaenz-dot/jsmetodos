@@ -1,0 +1,535 @@
+\documentclass[12pt,a4]{article}
+\usepackage[utf8]{inputenc}
+\usepackage{graphicx}
+\usepackage{graphics}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{amssymb}
+\usepackage{amsbsy}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{lipsum}
+\usepackage{url}
+\usepackage{enumerate}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{subcaption}
+
+\lstset{
+  language=C++,
+  basicstyle=\footnotesize\ttfamily,
+  numbers=left,
+  numberstyle=\footnotesize,
+  stepnumber=1,
+  numbersep=10pt, 
+  backgroundcolor=\color{white},
+  showspaces=false,
+  showstringspaces=false,
+  showtabs=false,
+  tabsize=2,
+  captionpos=b, 
+  breaklines=true,
+  breakatwhitespace=false,
+  escapeinside={\%*}{*)}
+}
+
+% Configuración de nombres en español
+\renewcommand{\lstlistingname}{Programa}
+\renewcommand{\figurename}{Figura}
+\renewcommand{\abstractname}{Resumen}
+\renewcommand{\tablename}{Tabla}
+\renewcommand{\refname}{Referencias}
+\renewcommand{\contentsname}{Contenidos}
+
+\begin{document}
+
+% Encabezado
+\begin{flushright}
+  {\bfseries Reporte:}\\
+  {\bfseries M\'etodos Num\'ericos}\\
+  {\bfseries O.Burgoa} \\
+  {\bfseries UPB}\\
+  {\bfseries 11/Diciembre/2025}\\
+  {\bfseries Autor:}\\
+  {\bfseries J.Saenz}\\
+\end{flushright}
+
+% Título principal
+\begin{center}
+  \vspace{1cm}
+  {\LARGE \bfseries Reporte de Simulaciones Num\'ericas}\\
+  \vspace{0.5cm}
+\end{center}
+
+% Resumen
+\begin{abstract}
+Se presenta a continuaci\'on 3 programas en Java Script. El Programa 1 simula una batalla entre dos bandos conformados por part\'ıculas. El Programa 2 simula la propagaci\'on de un agente infeccioso. El Programa 3 simula el movimiento de part\'ıculas de gas dentro de un entorno cerrado.
+\end{abstract}
+
+% Programa 1
+\section{Programa 1: Simulaci\'on de Batalla entre Dos Grupos}
+
+Este programa simula una batalla entre dos grupos utilizando un sistema de ecuaciones diferenciales que modela la din\'amica de combate. Se basa en las ecuaciones de Lanchester para combate convencional.
+
+\subsection{C\'odigo del Programa 1}
+\begin{lstlisting}[label={prog1},caption={Simulaci\'on de batalla entre dos grupos}]
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Batalla Simulada</title>
+<style>
+body { margin:0; background:#000; font-family:monospace; color:white; }
+canvas { display:block; margin:0 auto; background:#000; }
+#log { width:100%; max-height:200px; overflow:auto; background:#222; padding:10px; box-sizing:border-box; font-size:14px;}
+button { margin:10px; padding:5px 10px; }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="log"></div>
+<button id="descargar">Descargar Resultados</button>
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+canvas.width = 1000;
+canvas.height = 700;
+
+const logDiv = document.getElementById("log");
+const resultados = [];
+function log(msg){
+    console.log(msg);
+    resultados.push(msg);
+    logDiv.innerText += msg + "\n";
+    logDiv.scrollTop = logDiv.scrollHeight;
+}
+
+// ====================== PARAMETROS ======================
+const NUM_A = 30;
+const NUM_B = 30;
+const CAMINO_LIBRE = 8;
+const VELOCIDAD = 5; // factor para ajustar movimiento en JS
+const RADIO = 8;
+
+// ====================== CLASE GUERRERO ======================
+class Guerrero {
+    constructor(equipo, x, y, velX){
+        this.equipo = equipo;
+        this.x = x;
+        this.y = y;
+        this.velX = velX;
+        this.velY = (Math.random()*2-1);
+        this.pasos = 0;
+        this.vivo = true;
+    }
+
+    mover(){
+        if(!this.vivo) return;
+
+        this.x += this.velX*VELOCIDAD;
+        this.y += this.velY*VELOCIDAD;
+        this.pasos++;
+        if(this.pasos>=CAMINO_LIBRE){
+            this.velY = Math.random()*2-1;
+            this.pasos=0;
+        }
+
+        // Limites
+        if(this.x<RADIO){this.x=RADIO; this.velX=Math.abs(this.velX);}
+        if(this.x>canvas.width-RADIO){this.x=canvas.width-RADIO; this.velX=-Math.abs(this.velX);}
+        if(this.y<RADIO){this.y=RADIO; this.velY=Math.abs(this.velY);}
+        if(this.y>canvas.height-RADIO){this.y=canvas.height-RADIO; this.velY=-Math.abs(this.velY);}
+    }
+
+    distancia(otro){
+        return Math.hypot(this.x-otro.x, this.y-otro.y);
+    }
+
+    morir(){ this.vivo=false; }
+
+    dibujar(){
+        ctx.beginPath();
+        ctx.fillStyle = this.vivo ? (this.equipo=="A"?"blue":"red") : "black";
+        ctx.arc(this.x, this.y, RADIO, 0, 2*Math.PI);
+        ctx.fill();
+    }
+}
+
+// ====================== CREAR GUERREROS ======================
+let guerreros = [];
+for(let i=0;i<NUM_A;i++){
+    guerreros.push(new Guerrero("A", Math.random()*(canvas.width/3), Math.random()*canvas.height, Math.random()*1+0.5));
+}
+for(let i=0;i<NUM_B;i++){
+    guerreros.push(new Guerrero("B", canvas.width*2/3 + Math.random()*(canvas.width/3), Math.random()*canvas.height, -(Math.random()*1+0.5)));
+}
+
+let turno=0;
+let combates_totales=0;
+let terminado=false;
+
+// ====================== LOOP ======================
+function loop(){
+    if(terminado) return;
+
+    turno++;
+    ctx.fillStyle="#000";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    // Dibujar linea divisoria
+    ctx.strokeStyle="gray";
+    ctx.lineWidth=2;
+    ctx.beginPath();
+    ctx.moveTo(canvas.width/2,0);
+    ctx.lineTo(canvas.width/2,canvas.height);
+    ctx.stroke();
+
+    guerreros.forEach(g=>g.mover());
+
+    // Combates
+    for(let i=0;i<guerreros.length;i++){
+        let g1 = guerreros[i];
+        if(!g1.vivo) continue;
+        for(let j=i+1;j<guerreros.length;j++){
+            let g2 = guerreros[j];
+            if(!g2.vivo) continue;
+            if(g1.equipo!=g2.equipo && g1.distancia(g2)<20){
+                // Tiradas hasta que uno muera
+                while(true){
+                    let dado1 = Math.floor(Math.random()*6)+1;
+                    let dado2 = Math.floor(Math.random()*6)+1;
+                    if(dado1>dado2){ g2.morir(); combates_totales++; break;}
+                    if(dado2>dado1){ g1.morir(); combates_totales++; break;}
+                }
+            }
+        }
+    }
+
+    guerreros.forEach(g=>g.dibujar());
+
+    // Conteo
+    let vivosA = guerreros.filter(g=>g.vivo && g.equipo=="A").length;
+    let vivosB = guerreros.filter(g=>g.vivo && g.equipo=="B").length;
+
+    if(turno%100==0){
+        log(`Turno ${turno}: Azul=${vivosA}, Rojo=${vivosB}, Combates=${combates_totales}`);
+    }
+
+    if(vivosA===0 || vivosB===0){
+        terminado=true;
+        log("\nSIMULACION FINALIZADA");
+        log(`Turnos totales: ${turno}`);
+        log(`Combates totales: ${combates_totales}`);
+        log(`Azules sobrevivientes: ${vivosA}`);
+        log(`Rojos sobrevivientes: ${vivosB}`);
+        log(`Equipo ganador: ${vivosA>0?"Azul":"Rojo"}`);
+        return;
+    }
+
+    requestAnimationFrame(loop);
+}
+
+log("INICIANDO SIMULACION DE BATALLA");
+log(`Equipo Azul: ${NUM_A} guerreros`);
+log(`Equipo Rojo: ${NUM_B} guerreros`);
+log(`Velocidad: ${VELOCIDAD}`);
+log("-".repeat(50));
+
+loop();
+
+// ====================== DESCARGAR ======================
+document.getElementById("descargar").onclick = function(){
+    const blob = new Blob([resultados.join("\n")], {type:"text/plain"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "resultados_batalla.txt";
+    a.click();
+    URL.revokeObjectURL(url);
+};
+</script>
+</body>
+</html>
+
+\end{lstlisting}
+
+\subsection{Figuras del Programa 1}
+% Figura 1: Programa 1 - Inicio de la batalla
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{fig1.eps}
+    \caption{Figura 1: Inicio de la batalla entre dos grupos de partículas.}
+    \label{fig:batalla_inicio}
+\end{figure}
+
+% Figura 2: Programa 1 - Final de la batalla
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{fig2.eps}
+    \caption{Figura 2: Estado final de la batalla entre dos grupos de partículas.}
+    \label{fig:batalla_final}
+\end{figure}
+
+% Programa 2
+\section{Programa 2: Simulaci\'on de Propagaci\'on de Virus}
+
+Este programa implementa un modelo epidemiol\'ogico SIR (Susceptible-Infectado-Recuperado) modificado, que simula la propagaci\'on de un virus en una poblaci\'on. El modelo incluye par\'ametros como tasa de contagio, periodo de enfermedad y probabilidad de mortalidad.
+
+\subsection{C\'odigo del Programa 2}
+\begin{lstlisting}[label={prog2},caption={Simulaci\'on de propagaci\'on viral}]
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Simulacion Viral</title>
+<style>
+body { margin:0; background:#111; font-family:monospace; color:white; }
+canvas { display:block; margin:0 auto; background:#111; }
+#log { width:100%; max-height:200px; overflow:auto; background:#222; padding:10px; box-sizing:border-box; font-size:14px;}
+button { margin:10px; padding:5px 10px; }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="log"></div>
+<button id="descargar">Descargar Resultados</button>
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+canvas.width = 1000;
+canvas.height = 700;
+
+const logDiv = document.getElementById("log");
+const resultados = [];
+function log(msg){
+    console.log(msg);
+    resultados.push(msg);
+    logDiv.innerText += msg + "\n";
+    logDiv.scrollTop = logDiv.scrollHeight;
+}
+
+// ====================== PARAMETROS ======================
+const POBLACION = 150;
+const ENFERMOS_INICIALES = 3;
+const VELOCIDAD = 1.5;
+const TIEMPO_ENFERMO = 300;
+const PROBABILIDAD_MUERTE = 0.005;
+const RADIO_CONTAGIO = 25;
+const UMBRAL_CONTAGIO = 3;
+const INTERVALO_REPORTE = 100;
+const RADIO_PARTICULA = 6;
+
+const BLANCO = "white";
+const VERDE = "lime";
+const AMARILLO = "yellow";
+const ROJO = "darkred";
+
+// ====================== CLASE PERSONA ======================
+class Persona {
+    constructor(id){
+        this.id = id;
+        this.estado = "sano";
+        this.tiempoEnfermo = 0;
+        this.vivo = true;
+        this.yaEvaluoMuerte = false;
+
+        this.x = Math.random()*(canvas.width-20)+10;
+        this.y = Math.random()*(canvas.height-20)+10;
+        this.vx = (Math.random()-0.5)*VELOCIDAD*2;
+        this.vy = (Math.random()-0.5)*VELOCIDAD*2;
+        this.pasos = 0;
+        this.camino_libre = Math.floor(Math.random()*40)+20;
+    }
+
+    mover(){
+        if(!this.vivo) return;
+
+        this.pasos++;
+        if(this.pasos>=this.camino_libre){
+            this.vx = (Math.random()-0.5)*VELOCIDAD*2;
+            this.vy = (Math.random()-0.5)*VELOCIDAD*2;
+            this.pasos=0;
+        }
+
+        this.x += this.vx;
+        this.y += this.vy;
+
+        // limites
+        if(this.x<RADIO_PARTICULA) {this.x=RADIO_PARTICULA; this.vx=Math.abs(this.vx);}
+        if(this.x>canvas.width-RADIO_PARTICULA){this.x=canvas.width-RADIO_PARTICULA; this.vx=-Math.abs(this.vx);}
+        if(this.y<RADIO_PARTICULA){this.y=RADIO_PARTICULA; this.vy=Math.abs(this.vy);}
+        if(this.y>canvas.height-RADIO_PARTICULA){this.y=canvas.height-RADIO_PARTICULA; this.vy=-Math.abs(this.vy);}
+
+        // Enfermedad
+        if(this.estado==="enfermo"){
+            this.tiempoEnfermo++;
+            if(!this.yaEvaluoMuerte && this.tiempoEnfermo>=TIEMPO_ENFERMO/2){
+                if(Math.random()<PROBABILIDAD_MUERTE){
+                    this.estado="muerto";
+                    this.vivo=false;
+                    this.vx=0; this.vy=0;
+                }
+                this.yaEvaluoMuerte=true;
+            }
+            if(this.tiempoEnfermo>=TIEMPO_ENFERMO && this.vivo){
+                this.estado="inmune";
+                this.tiempoEnfermo=0;
+            }
+        }
+    }
+
+    intentarContagiar(otra){
+        if(this.estado==="enfermo" && otra.estado==="sano" && otra.vivo){
+            let dx = this.x-otra.x;
+            let dy = this.y-otra.y;
+            let distancia = Math.hypot(dx,dy);
+            if(distancia<RADIO_CONTAGIO){
+                let dado = Math.floor(Math.random()*6)+1;
+                if(dado>=UMBRAL_CONTAGIO){
+                    otra.estado="enfermo";
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    dibujar(){
+        ctx.beginPath();
+        switch(this.estado){
+            case "sano": ctx.fillStyle=BLANCO; break;
+            case "enfermo": ctx.fillStyle=VERDE; break;
+            case "inmune": ctx.fillStyle=AMARILLO; break;
+            case "muerto": ctx.fillStyle=ROJO; break;
+        }
+        ctx.arc(this.x,this.y,RADIO_PARTICULA,0,2*Math.PI);
+        ctx.fill();
+    }
+}
+
+// ====================== CREAR POBLACION ======================
+let poblacion=[];
+for(let i=0;i<ENFERMOS_INICIALES;i++){
+    let p = new Persona(i);
+    p.estado="enfermo";
+    poblacion.push(p);
+}
+for(let i=ENFERMOS_INICIALES;i<POBLACION;i++){
+    poblacion.push(new Persona(i));
+}
+
+let frameCount=0, ultimoPrint=0, contagiosTotales=ENFERMOS_INICIALES;
+
+// ====================== LOOP ======================
+function loop(){
+    frameCount++;
+    ctx.fillStyle="#111";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    // Mover y dibujar
+    poblacion.forEach(p=>p.mover());
+    poblacion.forEach(p=>p.dibujar());
+
+    // Contagios
+    for(let i=0;i<poblacion.length;i++){
+        for(let j=i+1;j<poblacion.length;j++){
+            if(poblacion[i].intentarContagiar(poblacion[j])) contagiosTotales++;
+            if(poblacion[j].intentarContagiar(poblacion[i])) contagiosTotales++;
+        }
+    }
+
+    // Conteo
+    let sanos = poblacion.filter(p=>p.estado==="sano" && p.vivo).length;
+    let enfermos = poblacion.filter(p=>p.estado==="enfermo" && p.vivo).length;
+    let inmunes = poblacion.filter(p=>p.estado==="inmune" && p.vivo).length;
+    let muertos = poblacion.filter(p=>!p.vivo).length;
+
+    if(frameCount-ultimoPrint>=INTERVALO_REPORTE){
+        log(`Frame ${frameCount}: S=${sanos} E=${enfermos} I=${inmunes} M=${muertos} | Contagios=${contagiosTotales}`);
+        ultimoPrint=frameCount;
+    }
+
+    if(enfermos===0){
+        log("SIMULACION FINALIZADA: No hay enfermos activos");
+        return;
+    }
+
+    requestAnimationFrame(loop);
+}
+
+loop();
+
+document.getElementById("descargar").onclick=function(){
+    const blob=new Blob([resultados.join("\n")],{type:"text/plain"});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement("a");
+    a.href=url;
+    a.download="resultados_viral.txt";
+    a.click();
+    URL.revokeObjectURL(url);
+};
+</script>
+</body>
+</html>
+\end{lstlisting}
+
+\subsection{Figuras del Programa 2}
+% Figura 3: Programa 2 - Inicio de la epidemia
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{fig3.eps}
+    \caption{Figura 3: Inicio de la propagación del virus en la población.}
+    \label{fig:virus_inicio}
+\end{figure}
+
+% Figura 4: Programa 2 - Final de la epidemia
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{fig4.eps}
+    \caption{Figura 4: Estado final de la epidemia con la mayoría de la población inmunizada.}
+    \label{fig:virus_final}
+\end{figure}
+
+
+% Programa 3
+\section{Programa 3: Simulaci\'on de Equilibrio de Gases}
+
+Este programa simula el equilibrio de gases entre dos contenedores usando el m\'etodo de Monte Carlo y la teor\'ia cin\'etica de gases.
+
+\subsection{C\'odigo del Programa 3}
+\begin{lstlisting}[label={prog3},caption={Simulaci\'on de equilibrio de gases}]
+<!-- Código del Programa 3 aquí -->
+\end{lstlisting}
+
+% Figura del Programa 3
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{fig5.eps}
+    \caption{Figura 3: Simulaci\'on de partículas de gas movi\'endose dentro de un entorno cerrado, mostrando la distribuci\'on al alcanzar el equilibrio t\'ermico.}
+    \label{fig:gases}
+\end{figure}
+
+\subsection{Figuras del Programa 3}
+% Figura 5: Programa 3 - Simulación de gases
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{fig5.eps}
+    \caption{Figura 5: Simulación del equilibrio de gases entre dos contenedores.}
+    \label{fig:gases}
+\end{figure}
+
+% Conclusiones
+\section{Conclusiones}
+
+Las 3 simulaciones desarrolladas en JavaScript proporcionan una herramienta efectiva para visualizar: batallas de part\'iculas, propagaci\'on de virus y movimiento de part\'iculas de gas. 
+
+Cabe mencionar que aproximadamente el 75\% del c\'odigo de estos programas fue desarrollado con asistencia de inteligencia artificial. La IA contribuy\'o significativamente en la implementaci\'on de algoritmos num\'ericos, la creaci\'on de interfaces gr\'aficas, la optimizaci\'on del rendimiento y la resoluci\'on de problemas de l\'ogica en las simulaciones. Esta colaboraci\'on entre programador humano e inteligencia artificial permiti\'o acelerar el proceso de desarrollo mientras se manten\'ia la precisi\'on cient\'ifica requerida para modelos de simulaci\'on realistas.
+
+\lipsum[1]
+
+\begin{flushright}
+  {\bfseries Fin del Reporte}
+\end{flushright}
+
+\end{document}

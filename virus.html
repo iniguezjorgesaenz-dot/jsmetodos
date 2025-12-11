@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Simulacion Viral</title>
+<style>
+body { margin:0; background:#111; font-family:monospace; color:white; }
+canvas { display:block; margin:0 auto; background:#111; }
+#log { width:100%; max-height:200px; overflow:auto; background:#222; padding:10px; box-sizing:border-box; font-size:14px;}
+button { margin:10px; padding:5px 10px; }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="log"></div>
+<button id="descargar">Descargar Resultados</button>
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+canvas.width = 1000;
+canvas.height = 700;
+
+const logDiv = document.getElementById("log");
+const resultados = [];
+function log(msg){
+    console.log(msg);
+    resultados.push(msg);
+    logDiv.innerText += msg + "\n";
+    logDiv.scrollTop = logDiv.scrollHeight;
+}
+
+// ====================== PARAMETROS ======================
+const POBLACION = 150;
+const ENFERMOS_INICIALES = 3;
+const VELOCIDAD = 1.5;
+const TIEMPO_ENFERMO = 300;
+const PROBABILIDAD_MUERTE = 0.005;
+const RADIO_CONTAGIO = 25;
+const UMBRAL_CONTAGIO = 3;
+const INTERVALO_REPORTE = 100;
+const RADIO_PARTICULA = 6;
+
+const BLANCO = "white";
+const VERDE = "lime";
+const AMARILLO = "yellow";
+const ROJO = "darkred";
+
+// ====================== CLASE PERSONA ======================
+class Persona {
+    constructor(id){
+        this.id = id;
+        this.estado = "sano";
+        this.tiempoEnfermo = 0;
+        this.vivo = true;
+        this.yaEvaluoMuerte = false;
+
+        this.x = Math.random()*(canvas.width-20)+10;
+        this.y = Math.random()*(canvas.height-20)+10;
+        this.vx = (Math.random()-0.5)*VELOCIDAD*2;
+        this.vy = (Math.random()-0.5)*VELOCIDAD*2;
+        this.pasos = 0;
+        this.camino_libre = Math.floor(Math.random()*40)+20;
+    }
+
+    mover(){
+        if(!this.vivo) return;
+
+        this.pasos++;
+        if(this.pasos>=this.camino_libre){
+            this.vx = (Math.random()-0.5)*VELOCIDAD*2;
+            this.vy = (Math.random()-0.5)*VELOCIDAD*2;
+            this.pasos=0;
+        }
+
+        this.x += this.vx;
+        this.y += this.vy;
+
+        // limites
+        if(this.x<RADIO_PARTICULA) {this.x=RADIO_PARTICULA; this.vx=Math.abs(this.vx);}
+        if(this.x>canvas.width-RADIO_PARTICULA){this.x=canvas.width-RADIO_PARTICULA; this.vx=-Math.abs(this.vx);}
+        if(this.y<RADIO_PARTICULA){this.y=RADIO_PARTICULA; this.vy=Math.abs(this.vy);}
+        if(this.y>canvas.height-RADIO_PARTICULA){this.y=canvas.height-RADIO_PARTICULA; this.vy=-Math.abs(this.vy);}
+
+        // Enfermedad
+        if(this.estado==="enfermo"){
+            this.tiempoEnfermo++;
+            if(!this.yaEvaluoMuerte && this.tiempoEnfermo>=TIEMPO_ENFERMO/2){
+                if(Math.random()<PROBABILIDAD_MUERTE){
+                    this.estado="muerto";
+                    this.vivo=false;
+                    this.vx=0; this.vy=0;
+                }
+                this.yaEvaluoMuerte=true;
+            }
+            if(this.tiempoEnfermo>=TIEMPO_ENFERMO && this.vivo){
+                this.estado="inmune";
+                this.tiempoEnfermo=0;
+            }
+        }
+    }
+
+    intentarContagiar(otra){
+        if(this.estado==="enfermo" && otra.estado==="sano" && otra.vivo){
+            let dx = this.x-otra.x;
+            let dy = this.y-otra.y;
+            let distancia = Math.hypot(dx,dy);
+            if(distancia<RADIO_CONTAGIO){
+                let dado = Math.floor(Math.random()*6)+1;
+                if(dado>=UMBRAL_CONTAGIO){
+                    otra.estado="enfermo";
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    dibujar(){
+        ctx.beginPath();
+        switch(this.estado){
+            case "sano": ctx.fillStyle=BLANCO; break;
+            case "enfermo": ctx.fillStyle=VERDE; break;
+            case "inmune": ctx.fillStyle=AMARILLO; break;
+            case "muerto": ctx.fillStyle=ROJO; break;
+        }
+        ctx.arc(this.x,this.y,RADIO_PARTICULA,0,2*Math.PI);
+        ctx.fill();
+    }
+}
+
+// ====================== CREAR POBLACION ======================
+let poblacion=[];
+for(let i=0;i<ENFERMOS_INICIALES;i++){
+    let p = new Persona(i);
+    p.estado="enfermo";
+    poblacion.push(p);
+}
+for(let i=ENFERMOS_INICIALES;i<POBLACION;i++){
+    poblacion.push(new Persona(i));
+}
+
+let frameCount=0, ultimoPrint=0, contagiosTotales=ENFERMOS_INICIALES;
+
+// ====================== LOOP ======================
+function loop(){
+    frameCount++;
+    ctx.fillStyle="#111";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    // Mover y dibujar
+    poblacion.forEach(p=>p.mover());
+    poblacion.forEach(p=>p.dibujar());
+
+    // Contagios
+    for(let i=0;i<poblacion.length;i++){
+        for(let j=i+1;j<poblacion.length;j++){
+            if(poblacion[i].intentarContagiar(poblacion[j])) contagiosTotales++;
+            if(poblacion[j].intentarContagiar(poblacion[i])) contagiosTotales++;
+        }
+    }
+
+    // Conteo
+    let sanos = poblacion.filter(p=>p.estado==="sano" && p.vivo).length;
+    let enfermos = poblacion.filter(p=>p.estado==="enfermo" && p.vivo).length;
+    let inmunes = poblacion.filter(p=>p.estado==="inmune" && p.vivo).length;
+    let muertos = poblacion.filter(p=>!p.vivo).length;
+
+    if(frameCount-ultimoPrint>=INTERVALO_REPORTE){
+        log(`Frame ${frameCount}: S=${sanos} E=${enfermos} I=${inmunes} M=${muertos} | Contagios=${contagiosTotales}`);
+        ultimoPrint=frameCount;
+    }
+
+    if(enfermos===0){
+        log("SIMULACION FINALIZADA: No hay enfermos activos");
+        return;
+    }
+
+    requestAnimationFrame(loop);
+}
+
+loop();
+
+document.getElementById("descargar").onclick=function(){
+    const blob=new Blob([resultados.join("\n")],{type:"text/plain"});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement("a");
+    a.href=url;
+    a.download="resultados_viral.txt";
+    a.click();
+    URL.revokeObjectURL(url);
+};
+</script>
+</body>
+</html>

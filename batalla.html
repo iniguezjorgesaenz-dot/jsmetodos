@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Batalla Simulada</title>
+<style>
+body { margin:0; background:#000; font-family:monospace; color:white; }
+canvas { display:block; margin:0 auto; background:#000; }
+#log { width:100%; max-height:200px; overflow:auto; background:#222; padding:10px; box-sizing:border-box; font-size:14px;}
+button { margin:10px; padding:5px 10px; }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="log"></div>
+<button id="descargar">Descargar Resultados</button>
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+canvas.width = 1000;
+canvas.height = 700;
+
+const logDiv = document.getElementById("log");
+const resultados = [];
+function log(msg){
+    console.log(msg);
+    resultados.push(msg);
+    logDiv.innerText += msg + "\n";
+    logDiv.scrollTop = logDiv.scrollHeight;
+}
+
+// ====================== PARAMETROS ======================
+const NUM_A = 30;
+const NUM_B = 30;
+const CAMINO_LIBRE = 8;
+const VELOCIDAD = 5; // factor para ajustar movimiento en JS
+const RADIO = 8;
+
+// ====================== CLASE GUERRERO ======================
+class Guerrero {
+    constructor(equipo, x, y, velX){
+        this.equipo = equipo;
+        this.x = x;
+        this.y = y;
+        this.velX = velX;
+        this.velY = (Math.random()*2-1);
+        this.pasos = 0;
+        this.vivo = true;
+    }
+
+    mover(){
+        if(!this.vivo) return;
+
+        this.x += this.velX*VELOCIDAD;
+        this.y += this.velY*VELOCIDAD;
+        this.pasos++;
+        if(this.pasos>=CAMINO_LIBRE){
+            this.velY = Math.random()*2-1;
+            this.pasos=0;
+        }
+
+        // Limites
+        if(this.x<RADIO){this.x=RADIO; this.velX=Math.abs(this.velX);}
+        if(this.x>canvas.width-RADIO){this.x=canvas.width-RADIO; this.velX=-Math.abs(this.velX);}
+        if(this.y<RADIO){this.y=RADIO; this.velY=Math.abs(this.velY);}
+        if(this.y>canvas.height-RADIO){this.y=canvas.height-RADIO; this.velY=-Math.abs(this.velY);}
+    }
+
+    distancia(otro){
+        return Math.hypot(this.x-otro.x, this.y-otro.y);
+    }
+
+    morir(){ this.vivo=false; }
+
+    dibujar(){
+        ctx.beginPath();
+        ctx.fillStyle = this.vivo ? (this.equipo=="A"?"blue":"red") : "black";
+        ctx.arc(this.x, this.y, RADIO, 0, 2*Math.PI);
+        ctx.fill();
+    }
+}
+
+// ====================== CREAR GUERREROS ======================
+let guerreros = [];
+for(let i=0;i<NUM_A;i++){
+    guerreros.push(new Guerrero("A", Math.random()*(canvas.width/3), Math.random()*canvas.height, Math.random()*1+0.5));
+}
+for(let i=0;i<NUM_B;i++){
+    guerreros.push(new Guerrero("B", canvas.width*2/3 + Math.random()*(canvas.width/3), Math.random()*canvas.height, -(Math.random()*1+0.5)));
+}
+
+let turno=0;
+let combates_totales=0;
+let terminado=false;
+
+// ====================== LOOP ======================
+function loop(){
+    if(terminado) return;
+
+    turno++;
+    ctx.fillStyle="#000";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    // Dibujar linea divisoria
+    ctx.strokeStyle="gray";
+    ctx.lineWidth=2;
+    ctx.beginPath();
+    ctx.moveTo(canvas.width/2,0);
+    ctx.lineTo(canvas.width/2,canvas.height);
+    ctx.stroke();
+
+    guerreros.forEach(g=>g.mover());
+
+    // Combates
+    for(let i=0;i<guerreros.length;i++){
+        let g1 = guerreros[i];
+        if(!g1.vivo) continue;
+        for(let j=i+1;j<guerreros.length;j++){
+            let g2 = guerreros[j];
+            if(!g2.vivo) continue;
+            if(g1.equipo!=g2.equipo && g1.distancia(g2)<20){
+                // Tiradas hasta que uno muera
+                while(true){
+                    let dado1 = Math.floor(Math.random()*6)+1;
+                    let dado2 = Math.floor(Math.random()*6)+1;
+                    if(dado1>dado2){ g2.morir(); combates_totales++; break;}
+                    if(dado2>dado1){ g1.morir(); combates_totales++; break;}
+                }
+            }
+        }
+    }
+
+    guerreros.forEach(g=>g.dibujar());
+
+    // Conteo
+    let vivosA = guerreros.filter(g=>g.vivo && g.equipo=="A").length;
+    let vivosB = guerreros.filter(g=>g.vivo && g.equipo=="B").length;
+
+    if(turno%100==0){
+        log(`Turno ${turno}: Azul=${vivosA}, Rojo=${vivosB}, Combates=${combates_totales}`);
+    }
+
+    if(vivosA===0 || vivosB===0){
+        terminado=true;
+        log("\nSIMULACION FINALIZADA");
+        log(`Turnos totales: ${turno}`);
+        log(`Combates totales: ${combates_totales}`);
+        log(`Azules sobrevivientes: ${vivosA}`);
+        log(`Rojos sobrevivientes: ${vivosB}`);
+        log(`Equipo ganador: ${vivosA>0?"Azul":"Rojo"}`);
+        return;
+    }
+
+    requestAnimationFrame(loop);
+}
+
+log("INICIANDO SIMULACION DE BATALLA");
+log(`Equipo Azul: ${NUM_A} guerreros`);
+log(`Equipo Rojo: ${NUM_B} guerreros`);
+log(`Velocidad: ${VELOCIDAD}`);
+log("-".repeat(50));
+
+loop();
+
+// ====================== DESCARGAR ======================
+document.getElementById("descargar").onclick = function(){
+    const blob = new Blob([resultados.join("\n")], {type:"text/plain"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "resultados_batalla.txt";
+    a.click();
+    URL.revokeObjectURL(url);
+};
+</script>
+</body>
+</html>

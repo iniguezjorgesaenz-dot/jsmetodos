@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Difusion de Gases</title>
+<style>
+  body { margin:0; background:#141923; font-family:monospace; color:white; }
+  canvas { display:block; margin:0 auto; background:#141923; }
+  #log { width:100%; max-height:200px; overflow:auto; background:#111; padding:10px; box-sizing:border-box; font-size:14px;}
+  button { margin:10px; padding:5px 10px; }
+  .estado { text-align:center; padding:10px; font-size:18px; }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="estado" class="estado"></div>
+<div id="log"></div>
+<button id="descargar">Descargar Resultados</button>
+<button id="reiniciar">Reiniciar Simulación</button>
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+canvas.width = 1000;
+canvas.height = 800;
+
+const logDiv = document.getElementById("log");
+const estadoDiv = document.getElementById("estado");
+const resultados = [];
+
+function log(msg){
+    console.log(msg);
+    resultados.push(msg);
+    logDiv.innerText += msg + "\n";
+    logDiv.scrollTop = logDiv.scrollHeight;
+}
+
+function actualizarEstado(msg){
+    estadoDiv.innerText = msg;
+}
+
+// Parametros
+const NUM_PARTICULAS = 80;
+const RADIO_CIRCULO = 180;
+const ANCHO_TUBO = 40;
+const LARGO_TUBO = 120;
+const RADIO_PARTICULA = 5;
+const VELOCIDAD = 2;
+const CAMINO_LIBRE = 25;
+
+// Coordenadas
+const centroX = canvas.width/2;
+const circuloInfY = canvas.height/2 + LARGO_TUBO/2 + RADIO_CIRCULO;
+const circuloSupY = canvas.height/2 - LARGO_TUBO/2 - RADIO_CIRCULO;
+const tuboX1 = centroX - ANCHO_TUBO/2;
+const tuboX2 = centroX + ANCHO_TUBO/2;
+const tuboY1 = circuloSupY + RADIO_CIRCULO;
+const tuboY2 = circuloInfY - RADIO_CIRCULO;
+
+class Particula {
+    constructor(x, y, esAzul){
+        this.x = x;
+        this.y = y;
+        this.esAzul = esAzul;
+        this.color = esAzul ? "cyan" : "red";
+        const ang = Math.random()*2*Math.PI;
+        this.vx = VELOCIDAD*Math.cos(ang);
+        this.vy = VELOCIDAD*Math.sin(ang);
+        this.pasos = 0;
+    }
+    mover(){
+        this.pasos++;
+        if(this.pasos>=CAMINO_LIBRE){
+            const ang = Math.random()*2*Math.PI;
+            this.vx = VELOCIDAD*Math.cos(ang);
+            this.vy = VELOCIDAD*Math.sin(ang);
+            this.pasos = 0;
+        }
+        
+        let nx = this.x + this.vx;
+        let ny = this.y + this.vy;
+        
+        if(this.dentroDeGeometria(nx, ny)){
+            this.x = nx;
+            this.y = ny;
+        } else {
+            // intentar dirección aleatoria
+            for(let i=0;i<8;i++){
+                const ang = Math.random()*2*Math.PI;
+                const testVx = VELOCIDAD*Math.cos(ang);
+                const testVy = VELOCIDAD*Math.sin(ang);
+                const testX = this.x + testVx;
+                const testY = this.y + testVy;
+                if(this.dentroDeGeometria(testX,testY)){
+                    this.vx = testVx;
+                    this.vy = testVy;
+                    this.x = testX;
+                    this.y = testY;
+                    this.pasos = 0;
+                    return;
+                }
+            }
+            // si no encuentra, solo cambiar dirección
+            const ang = Math.random()*2*Math.PI;
+            this.vx = VELOCIDAD*Math.cos(ang);
+            this.vy = VELOCIDAD*Math.sin(ang);
+            this.pasos = 0;
+        }
+    }
+    dentroDeGeometria(x,y){
+        // Círculo inferior (con margen para permitir entrada al tubo)
+        const enCirculoInf = Math.hypot(x-centroX, y-circuloInfY) < RADIO_CIRCULO - RADIO_PARTICULA;
+        
+        // Círculo superior (con margen para permitir entrada al tubo)
+        const enCirculoSup = Math.hypot(x-centroX, y-circuloSupY) < RADIO_CIRCULO - RADIO_PARTICULA;
+        
+        // Tubo vertical (con conexión a los círculos)
+        const enTubo = x >= tuboX1 && x <= tuboX2 && y >= tuboY1 && y <= tuboY2;
+        
+        // Zonas de conexión entre círculos y tubo
+        const margenConexion = RADIO_PARTICULA * 2;
+        
+        // Conexión círculo inferior con tubo
+        const conexionInf = Math.hypot(x-centroX, y-circuloInfY) < RADIO_CIRCULO + margenConexion &&
+                          x >= tuboX1 - margenConexion && x <= tuboX2 + margenConexion &&
+                          y <= tuboY2 + margenConexion && y >= circuloInfY - RADIO_CIRCULO;
+        
+        // Conexión círculo superior con tubo
+        const conexionSup = Math.hypot(x-centroX, y-circuloSupY) < RADIO_CIRCULO + margenConexion &&
+                          x >= tuboX1 - margenConexion && x <= tuboX2 + margenConexion &&
+                          y >= tuboY1 - margenConexion && y <= circuloSupY + RADIO_CIRCULO;
+        
+        return enCirculoInf || enCirculoSup || enTubo || conexionInf || conexionSup;
+    }
+    haCruzado(){
+        if(this.esAzul) return Math.hypot(this.x-centroX,this.y-circuloSupY)<RADIO_CIRCULO-20;
+        else return Math.hypot(this.x-centroX,this.y-circuloInfY)<RADIO_CIRCULO-20;
+    }
+    dibujar(){
+        ctx.beginPath();
+        ctx.fillStyle=this.color;
+        ctx.arc(this.x,this.y,RADIO_PARTICULA,0,2*Math.PI);
+        ctx.fill();
+    }
+}
+
+function crearParticulas(){
+    const azules=[], rojas=[];
+    for(let i=0;i<NUM_PARTICULAS;i++){
+        let ang=Math.random()*2*Math.PI;
+        let r=Math.random()*(RADIO_CIRCULO-50);
+        azules.push(new Particula(centroX+r*Math.cos(ang), circuloInfY+r*Math.sin(ang), true));
+        ang=Math.random()*2*Math.PI;
+        r=Math.random()*(RADIO_CIRCULO-50);
+        rojas.push(new Particula(centroX+r*Math.cos(ang), circuloSupY+r*Math.sin(ang), false));
+    }
+    return [azules, rojas];
+}
+
+let azules, rojas;
+let frameCount=0, ultimoPrint=0;
+let terminado=false;
+let animacionId;
+
+function reiniciarSimulacion(){
+    terminado = false;
+    frameCount = 0;
+    ultimoPrint = 0;
+    logDiv.innerText = "";
+    resultados.length = 0;
+    actualizarEstado("Simulación en curso...");
+    
+    if(animacionId){
+        cancelAnimationFrame(animacionId);
+    }
+    
+    [azules, rojas] = crearParticulas();
+    loop();
+}
+
+function dibujarFigura(){
+    ctx.fillStyle="rgba(40,50,70,0.8)";
+    ctx.beginPath();
+    ctx.arc(centroX, circuloInfY, RADIO_CIRCULO,0,2*Math.PI);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(centroX, circuloSupY, RADIO_CIRCULO,0,2*Math.PI);
+    ctx.fill();
+    // Tubo
+    ctx.fillRect(tuboX1,tuboY1,ANCHO_TUBO,tuboY2-tuboY1);
+    // Bordes
+    ctx.strokeStyle="gray";
+    ctx.lineWidth=3;
+    ctx.beginPath();
+    ctx.arc(centroX, circuloInfY, RADIO_CIRCULO,0,2*Math.PI);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(centroX, circuloSupY, RADIO_CIRCULO,0,2*Math.PI);
+    ctx.stroke();
+    ctx.strokeRect(tuboX1,tuboY1,ANCHO_TUBO,tuboY2-tuboY1);
+}
+
+function loop(){
+    if(terminado){
+        return;
+    }
+    
+    frameCount++;
+    ctx.fillStyle="#141923";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    dibujarFigura();
+    azules.forEach(p=>{p.mover();p.dibujar();});
+    rojas.forEach(p=>{p.mover();p.dibujar();});
+
+    if(frameCount-ultimoPrint>100){
+        const azCruz=azules.filter(p=>p.haCruzado()).length;
+        const roCruz=rojas.filter(p=>p.haCruzado()).length;
+        
+        // Actualizar estado en pantalla
+        actualizarEstado(`Frame ${frameCount}: Azules arriba ${azCruz}/${NUM_PARTICULAS} | Rojas abajo ${roCruz}/${NUM_PARTICULAS}`);
+        
+        log(`Frame ${frameCount}: Azules arriba ${azCruz}/${NUM_PARTICULAS} | Rojas abajo ${roCruz}/${NUM_PARTICULAS}`);
+        ultimoPrint=frameCount;
+        
+        // CONDICIÓN DE TERMINACIÓN: Cuando CUALQUIERA de los dos tipos tiene al menos la mitad en el otro lado
+        if(azCruz>=NUM_PARTICULAS/2 || roCruz>=NUM_PARTICULAS/2){
+            log(`¡Simulación finalizada!`);
+            log(`- Azules que cruzaron: ${azCruz}/${NUM_PARTICULAS} (${(azCruz/NUM_PARTICULAS*100).toFixed(1)}%)`);
+            log(`- Rojas que cruzaron: ${roCruz}/${NUM_PARTICULAS} (${(roCruz/NUM_PARTICULAS*100).toFixed(1)}%)`);
+            log(`- Frames totales: ${frameCount}`);
+            actualizarEstado(`¡Simulación terminada! Azules arriba: ${azCruz}, Rojas abajo: ${roCruz}`);
+            terminado=true;
+            return;
+        }
+    }
+
+    animacionId = requestAnimationFrame(loop);
+}
+
+// Iniciar simulación
+[azules, rojas] = crearParticulas();
+loop();
+
+document.getElementById("descargar").onclick = function(){
+    const blob = new Blob([resultados.join("\n")], {type:"text/plain"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "resultados_gases.txt";
+    a.click();
+    URL.revokeObjectURL(url);
+};
+
+document.getElementById("reiniciar").onclick = reiniciarSimulacion;
+</script>
+</body>
+</html>
